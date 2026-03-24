@@ -1,6 +1,7 @@
 import cv2
 import winsound
 import tkinter as tk
+from tkinter import messagebox
 from PIL import Image, ImageTk
 import time
 import datetime
@@ -20,8 +21,9 @@ last_blink_time = time.time()
 blink_rate = 0
 
 alarm_on = False
+saved_frames = []  # NEW (store frames temporarily)
 
-# Create folder for screenshots
+# Create folder
 if not os.path.exists("screenshots"):
     os.makedirs("screenshots")
 
@@ -36,14 +38,33 @@ def start_camera():
     update_frame()
 
 def stop_camera():
-    global running, cap
+    global running, cap, saved_frames
+
     running = False
     if cap:
         cap.release()
+
     label.config(image='')
 
+    # Ask user ONLY when stopping
+    if len(saved_frames) > 0:
+        response = messagebox.askyesno(
+            "Save Screenshots",
+            "Do you want to save captured drowsiness screenshots?"
+        )
+
+        if response:
+            for i, frame in enumerate(saved_frames):
+                filename = f"screenshots/drowsy_{int(time.time())}_{i}.jpg"
+                cv2.imwrite(filename, frame)
+            log_event("Screenshots saved by user")
+        else:
+            log_event("Screenshots discarded by user")
+
+    saved_frames.clear()
+
 def update_frame():
-    global eye_closed_start, blink_count, last_blink_time, blink_rate, alarm_on
+    global eye_closed_start, blink_count, last_blink_time, blink_rate, alarm_on, saved_frames
 
     if not running:
         return
@@ -80,30 +101,29 @@ def update_frame():
         for (ex, ey, ew, eh) in eyes:
             cv2.rectangle(roi_color, (ex, ey), (ex+ew, ey+eh), (0, 255, 0), 2)
 
-    # Calculate blink rate (per minute)
+    # Blink rate per minute
     if current_time - last_blink_time >= 60:
         blink_rate = blink_count
         blink_count = 0
         last_blink_time = current_time
 
-    # Timer-based drowsiness detection
+    # Time-based drowsiness detection
     if eye_closed_start is not None:
         duration = current_time - eye_closed_start
 
         cv2.putText(frame, f"Closed: {duration:.2f}s", (20, 140),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
 
-        if duration > 2:  # seconds threshold
+        if duration > 2:
             status = "DROWSY"
 
             if not alarm_on:
                 winsound.Beep(1000, 500)
 
-                # Save screenshot
-                filename = f"screenshots/drowsy_{int(time.time())}.jpg"
-                cv2.imwrite(filename, frame)
+                # ONLY change: store frame instead of saving immediately
+                saved_frames.append(frame.copy())
 
-                log_event("Drowsy detected")
+                log_event("Drowsy detected (frame stored temporarily)")
                 alarm_on = True
 
     # Display blink rate

@@ -4,3 +4,10 @@
 2026-03-24 18:10:07.740883 - Drowsy detected
 2026-03-24 18:10:12.896935 - Drowsy detected
 2026-03-24 18:10:33.041356 - Drowsy detected
+2026-03-24 18:21:21.544218 - Drowsy detected but screenshot not saved
+2026-03-24 18:21:34.586941 - Drowsy detected but screenshot not saved
+2026-03-24 18:48:40.070198 - Drowsy detected (frame stored temporarily)
+2026-03-24 18:48:55.777624 - Drowsy detected (frame stored temporarily)
+2026-03-24 18:49:04.569641 - Drowsy detected (frame stored temporarily)
+2026-03-24 18:49:17.940434 - Drowsy detected (frame stored temporarily)
+2026-03-24 18:49:23.713252 - Screenshots discarded by user
