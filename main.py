@@ -2,6 +2,9 @@ import cv2
 import winsound
 import tkinter as tk
 from PIL import Image, ImageTk
+import time
+import datetime
+import os
 
 # Load models
 face_cascade = cv2.CascadeClassifier("haarcascade_frontalface_default.xml")
@@ -10,9 +13,21 @@ eye_cascade = cv2.CascadeClassifier("haarcascade_eye.xml")
 # Globals
 cap = None
 running = False
-eye_closed_frames = 0
-threshold = 12
+
+eye_closed_start = None
+blink_count = 0
+last_blink_time = time.time()
+blink_rate = 0
+
 alarm_on = False
+
+# Create folder for screenshots
+if not os.path.exists("screenshots"):
+    os.makedirs("screenshots")
+
+def log_event(message):
+    with open("log.txt", "a") as f:
+        f.write(f"{datetime.datetime.now()} - {message}\n")
 
 def start_camera():
     global cap, running
@@ -28,7 +43,7 @@ def stop_camera():
     label.config(image='')
 
 def update_frame():
-    global eye_closed_frames, alarm_on
+    global eye_closed_start, blink_count, last_blink_time, blink_rate, alarm_on
 
     if not running:
         return
@@ -41,6 +56,7 @@ def update_frame():
     faces = face_cascade.detectMultiScale(gray, 1.3, 5)
 
     status = "ACTIVE"
+    current_time = time.time()
 
     for (x, y, w, h) in faces:
         cv2.rectangle(frame, (x, y), (x+w, y+h), (255, 0, 0), 2)
@@ -50,27 +66,56 @@ def update_frame():
 
         eyes = eye_cascade.detectMultiScale(roi_gray, 1.1, 8)
 
+        # Blink + eye closure logic
         if len(eyes) == 0:
-            eye_closed_frames += 1
+            if eye_closed_start is None:
+                eye_closed_start = current_time
         else:
-            eye_closed_frames = 0
+            if eye_closed_start is not None:
+                blink_count += 1
+                eye_closed_start = None
             alarm_on = False
 
+        # Draw eyes
         for (ex, ey, ew, eh) in eyes:
             cv2.rectangle(roi_color, (ex, ey), (ex+ew, ey+eh), (0, 255, 0), 2)
 
-    if eye_closed_frames > threshold:
-        status = "DROWSY"
-        if not alarm_on:
-            winsound.Beep(1000, 500)
-            alarm_on = True
+    # Calculate blink rate (per minute)
+    if current_time - last_blink_time >= 60:
+        blink_rate = blink_count
+        blink_count = 0
+        last_blink_time = current_time
 
-    # Put status text
+    # Timer-based drowsiness detection
+    if eye_closed_start is not None:
+        duration = current_time - eye_closed_start
+
+        cv2.putText(frame, f"Closed: {duration:.2f}s", (20, 140),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+
+        if duration > 2:  # seconds threshold
+            status = "DROWSY"
+
+            if not alarm_on:
+                winsound.Beep(1000, 500)
+
+                # Save screenshot
+                filename = f"screenshots/drowsy_{int(time.time())}.jpg"
+                cv2.imwrite(filename, frame)
+
+                log_event("Drowsy detected")
+                alarm_on = True
+
+    # Display blink rate
+    cv2.putText(frame, f"Blinks/min: {blink_rate}", (20, 100),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+
+    # Display status
     cv2.putText(frame, status, (20, 40),
                 cv2.FONT_HERSHEY_SIMPLEX, 1,
                 (0, 0, 255) if status == "DROWSY" else (0, 255, 0), 3)
 
-    # Convert frame to Tkinter format
+    # Convert to Tkinter format
     frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(frame)
     imgtk = ImageTk.PhotoImage(image=img)
@@ -78,12 +123,11 @@ def update_frame():
     label.imgtk = imgtk
     label.configure(image=imgtk)
 
-    # Repeat
     label.after(10, update_frame)
 
-# GUI setup
+# GUI
 root = tk.Tk()
-root.title("Drowsiness Detector")
+root.title("Drowsiness Detection System")
 
 label = tk.Label(root)
 label.pack()
